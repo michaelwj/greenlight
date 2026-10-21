@@ -38,9 +38,16 @@ Kid pastes a YouTube link ──► Screening pipeline ──► one of three ou
 - **Kid portal** — no account, no algorithm: paste a link, see status and
   friendly reasons, re-request removed videos.
 - **Parent app** — installable PWA with push notifications: review queue with
-  AI summaries and explicit "why review?" reasons, history, per-kid weekly
-  entertainment budgets and daily request limits, channel trust/block lists,
-  channel subscriptions, weekly digest.
+  AI summaries, the transcript, and explicit "why review?" reasons; one-tap
+  approve or deny (with a reason the kid sees) and undo; filter by kid;
+  history with status and time-range filters; per-kid weekly entertainment
+  budgets and daily request limits; channel trust/block lists and per-kid
+  subscriptions; weekly digest; reminders when something has waited too long;
+  manage kids and invite other parents from Settings. Works offline enough to
+  open and show the last queue.
+- **Kids can ask once more** — a denied video (unless it broke a house rule
+  like Shorts or a blocked channel) can be sent back once with a note; the
+  parent sees the note in the queue.
 - **Screening** — hard rules (Shorts blocked, duration caps, age-restriction),
   AI classification of transcript + metadata with a configurable
   `SENSITIVE_TOPICS` list that never auto-approves, channel trust, weekly
@@ -58,6 +65,8 @@ Kid pastes a YouTube link ──► Screening pipeline ──► one of three ou
 ## Quick start
 
 Requirements: Docker with Compose v2, and (optionally) a Plex server.
+Prebuilt images are published for amd64 and arm64 (a Raspberry Pi 4/5 or any
+NAS that runs Docker is enough).
 
 ```bash
 git clone https://github.com/michaelwj/greenlight.git
@@ -72,8 +81,10 @@ and adds your kids. Then:
 - Kid portal: `http://<server>:8080/kid/`
 - Parent app: `http://<server>:8080/parent/`
 
-Full details, including Plex library setup and finding your Plex token, in
-**[docs/install.md](docs/install.md)**.
+Connect Plex and (optionally) an AI provider from the parent app's Settings
+tab; it lists your Plex libraries and tests your AI key for you. Full details
+in **[docs/install.md](docs/install.md)**; upgrades are
+`docker compose pull && docker compose up -d`.
 
 ## AI screening (optional but recommended)
 
@@ -115,6 +126,11 @@ Greenlight downloads videos via [yt-dlp](https://github.com/yt-dlp/yt-dlp) for
 private, household-only viewing. Download YouTube content at your discretion. 
 This project is provided for personal, non-commercial family use; 
 you are responsible for how you use it.
+
+## Roadmap
+
+What it would take for another family to run this comfortably is tracked in
+[docs/roadmap.md](docs/roadmap.md).
 
 ## Contributing & license
 

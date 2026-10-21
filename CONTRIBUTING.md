@@ -8,7 +8,14 @@ Thanks for helping make YouTube livable for families!
 cd backend
 python -m venv .venv && .venv/bin/pip install -e ".[dev]"    # Python 3.12+
 .venv/bin/python -m pytest tests -q                          # run tests
+.venv/bin/ruff check .                                       # lint
 ```
+
+Tests run against in-memory SQLite, so no Docker is needed for them. To click
+around the parent app without the full stack, point `DATABASE_URL` at a
+SQLite file (`sqlite+aiosqlite:///./dev.db`), create the schema with
+`alembic upgrade head`, and run `uvicorn app.main:app --reload` — only the
+download queue (Redis) will be unavailable.
 
 Or run the whole stack with live-reload:
 
@@ -28,11 +35,23 @@ reloads automatically).
   vanilla JS/CSS by design — please don't introduce build steps or frameworks.
 - **Migrations**: schema changes need an Alembic revision in
   `backend/alembic/versions/` (they run automatically on container start).
+- **Settings**: a new knob goes in `app/core/config.py` *and*, if a parent
+  should be able to change it from the app, in `SPECS` in
+  `app/services/runtime_settings.py`. Read it via `get_settings()` at call
+  time, not at import time, so app-made changes apply.
+- **Releases**: bump `__version__` in `backend/app/__init__.py`, add a
+  CHANGELOG entry, then `git tag vX.Y.Z && git push --tags`. CI builds and
+  publishes the image and the GitHub release.
 - **Scope**: Greenlight is a YouTube screening pipeline for a single
   household. Device management, network blocking, and multi-tenant features
   are out of scope.
 - **Kid-facing text**: friendly, blame-free, and explains what to do next.
   Parent-facing decisions must always show their reasons.
+
+## Where to help
+
+[docs/roadmap.md](docs/roadmap.md) lists what's next, roughly in order of
+how much it matters to a household setting Greenlight up for the first time.
 
 ## Reporting issues
 

@@ -25,12 +25,12 @@
           <input id="tokenInput" type="password" placeholder="Paste your bearer token" />
         </label>
         <button id="loginBtn">Sign in</button>
-        <p class="hint">Tokens are created with <code>admin_cli.py create-parent</code>.</p>
+        <p class="hint">Ask the parent who set up Greenlight for a token — they can create one in Settings → Parents.</p>
       </section>
 
       <div id="appPanels" class="hidden">
         <nav class="tabs">
-          <button data-tab="review" class="tab active"><span class="icon">🛎️</span>Review</button>
+          <button data-tab="review" class="tab active"><span class="icon">🛎️</span>Review<span id="reviewBadge" class="badge" hidden></span></button>
           <button data-tab="history" class="tab"><span class="icon">🕘</span>History</button>
           <button data-tab="kids" class="tab"><span class="icon">🧒</span>Kids</button>
           <button data-tab="channels" class="tab"><span class="icon">📺</span>Channels</button>
@@ -44,6 +44,15 @@
         <section id="tab-channels" class="tabpane hidden"></section>
         <section id="tab-digest" class="tabpane hidden"></section>
         <section id="tab-settings" class="tabpane hidden">
+          <div class="panel" id="systemPanel">
+            <h2>System</h2>
+            <div class="empty">Loading…</div>
+          </div>
+          <div class="panel" id="parentsPanel">
+            <h2>Parents</h2>
+            <div class="empty">Loading…</div>
+          </div>
+          <div id="configPanels"></div>
           <div class="panel">
             <h2>Notifications</h2>
             <p id="pushStatus" class="hint">Push status unknown.</p>

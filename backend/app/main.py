@@ -1,18 +1,54 @@
+import asyncio
+import logging
+import os
+import signal
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from app import __version__
 from app.api.router import api_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging
+from app.core.ytdlp_paths import restart_needed
+from app.db.session import SessionLocal
+from app.services.runtime_settings import apply_overrides
 
 configure_logging()
 settings = get_settings()
 
-app = FastAPI(title=settings.app_name)
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # Apply app-managed settings before the first request, then keep an eye
+    # out for a self-updated yt-dlp: when a newer one lands on the shared
+    # volume, exit cleanly so the container restarts on the new code.
+    try:
+        async with SessionLocal() as session:
+            await apply_overrides(session)
+    except Exception:  # noqa: BLE001 — migrations may still be running
+        pass
+    watcher = asyncio.create_task(_watch_for_ytdlp_restart())
+    yield
+    watcher.cancel()
+
+
+app = FastAPI(title=settings.app_name, version=__version__, lifespan=lifespan)
 app.include_router(api_router)
+
+
+async def _watch_for_ytdlp_restart() -> None:
+    while True:
+        await asyncio.sleep(60)
+        try:
+            if restart_needed(Path(get_settings().ytdlp_pkgs_dir)):
+                logging.getLogger(__name__).info("newer yt-dlp on disk; restarting api")
+                os.kill(os.getpid(), signal.SIGTERM)
+                return
+        except Exception:  # noqa: BLE001
+            pass
 
 
 @app.get("/", include_in_schema=False)

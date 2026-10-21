@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class YoutubeRequestCreate(BaseModel):
@@ -13,6 +13,11 @@ class YoutubeRequestCreate(BaseModel):
 class YoutubeDecision(BaseModel):
     parent_user_id: str | None = None
     reason: str | None = None
+
+
+class YoutubeAppeal(BaseModel):
+    child_id: str
+    note: str | None = Field(default=None, max_length=280)
 
 
 class YoutubeRequestRead(BaseModel):
@@ -42,10 +47,11 @@ class YoutubeRequestRead(BaseModel):
     minutes_charged: int
     source: str
     status: str
+    kid_note: str | None = None
+    appeal_count: int = 0
     local_file_path: str | None
     plex_library_path: str | None
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

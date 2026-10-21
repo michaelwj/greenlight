@@ -2,6 +2,10 @@
 # Quick start: ./setup.sh   (or copy backend/.env.example to backend/.env and
 # `docker compose up -d --build` yourself).
 #
+# Upgrades: `docker compose pull && docker compose up -d` uses the prebuilt
+# image from GHCR (pin a version with GREENLIGHT_TAG=v1.1.0 in .env);
+# `docker compose up -d --build` builds from this checkout instead.
+#
 # The API listens on http://<host>:${API_PORT:-8080}
 #   Kid portal:    /kid/
 #   Parent app:    /parent/
@@ -25,6 +29,7 @@ services:
     restart: unless-stopped
 
   api:
+    image: ${GREENLIGHT_IMAGE:-ghcr.io/michaelwj/greenlight}:${GREENLIGHT_TAG:-latest}
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -38,8 +43,10 @@ services:
       - "${API_PORT:-8080}:8000"
     volumes:
       - ${MEDIA_ROOT:-./media}:/media/greenlight
+      - ytdlp_pkgs:/opt/greenlight/pkgs
 
   worker:
+    image: ${GREENLIGHT_IMAGE:-ghcr.io/michaelwj/greenlight}:${GREENLIGHT_TAG:-latest}
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -52,8 +59,10 @@ services:
     command: python -m app.workers.worker
     volumes:
       - ${MEDIA_ROOT:-./media}:/media/greenlight
+      - ytdlp_pkgs:/opt/greenlight/pkgs
 
   scheduler:
+    image: ${GREENLIGHT_IMAGE:-ghcr.io/michaelwj/greenlight}:${GREENLIGHT_TAG:-latest}
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -64,6 +73,10 @@ services:
       - redis
       - db
     command: python -m app.workers.scheduler
+    volumes:
+      - ytdlp_pkgs:/opt/greenlight/pkgs
 
 volumes:
   postgres_data:
+  # Self-updated yt-dlp, shared by all three services.
+  ytdlp_pkgs:

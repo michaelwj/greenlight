@@ -28,6 +28,12 @@ RUN pip install --no-cache-dir --upgrade pip \
 ENV KID_WEB_DIR=/app/web/kid
 ENV PARENT_WEB_DIR=/app/web/parent
 
+# yt-dlp self-updates are pip-installed here (a shared volume in compose) and
+# shadow the copy baked into the image. See app/core/ytdlp_paths.py.
+RUN mkdir -p /opt/greenlight/pkgs
+ENV YTDLP_PKGS_DIR=/opt/greenlight/pkgs
+ENV PYTHONPATH=/opt/greenlight/pkgs
+
 EXPOSE 8000
 
 # Migrations run before the API starts so a fresh database is always usable;

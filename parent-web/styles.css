@@ -1,4 +1,4 @@
-/* Family Access — Parent console
+/* Greenlight — Parent console
    Mobile-first PWA. Dark "midnight glass" theme: deep navy base, indigo→violet
    accent, glassy surfaces, bottom tab bar on phones / pill bar on desktop. */
 
@@ -517,4 +517,488 @@ details a {
   .tab .icon {
     font-size: 1.35rem;
   }
+}
+
+/* ---------- Filter bar (Review + History) ---------- */
+
+.filterbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.55rem 0.2rem 0.6rem;
+  margin: 0 -0.2rem 0.6rem;
+  background: linear-gradient(to bottom, var(--bg) 70%, transparent);
+}
+
+.fchips {
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.fchips::-webkit-scrollbar {
+  display: none;
+}
+
+.fchip,
+.qchip {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0.3rem 0.85rem;
+  border-radius: 999px;
+  background: var(--surface-strong);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: none;
+}
+
+.fchip.active,
+.qchip.active {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  border-color: transparent;
+  color: var(--accent-ink);
+}
+
+.fselects {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.fselects select {
+  margin-top: 0;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  min-height: 38px;
+}
+
+.listmeta {
+  margin: 0 0.2rem 0.6rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+/* ---------- Tab badge ---------- */
+
+.tab {
+  position: relative;
+}
+
+.badge {
+  position: absolute;
+  top: 4px;
+  right: calc(50% - 22px);
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--bad);
+  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+  letter-spacing: 0;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+@media (min-width: 700px) {
+  .badge {
+    position: static;
+    margin-left: 0.4rem;
+    box-shadow: none;
+  }
+
+  /* Sit just under the sticky pill tab bar instead of sliding beneath it. */
+  .filterbar {
+    top: 4.4rem;
+  }
+}
+
+/* ---------- Card transitions ---------- */
+
+.card {
+  transition: opacity 0.22s ease, transform 0.22s ease, max-height 0.3s ease, margin 0.3s ease,
+    padding 0.3s ease;
+}
+
+#reviewList,
+#historyList {
+  /* Cards leave the list in place; never let the browser "helpfully" re-anchor. */
+  overflow-anchor: none;
+}
+
+.card.leaving {
+  opacity: 0;
+  transform: translateX(24px) scale(0.98);
+  pointer-events: none;
+}
+
+.actions button:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+/* ---------- Inline deny panel ---------- */
+
+.deny-panel {
+  margin-top: 0.8rem;
+  padding: 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  background: rgba(248, 113, 113, 0.07);
+}
+
+.deny-panel .quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.6rem;
+}
+
+.deny-panel .deny-reason {
+  margin-top: 0;
+}
+
+.deny-panel .actions {
+  margin-top: 0.6rem;
+}
+
+/* ---------- Budget meter (Kids tab) ---------- */
+
+.meter {
+  height: 6px;
+  margin: 0.2rem 0 0.8rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--ok), var(--warn) 70%, var(--bad));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .tabpane,
+  .toast {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* ---------- Kid note (appeal) ---------- */
+
+.kid-note {
+  margin: 0.6rem 0 0.2rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--radius-sm);
+  background: rgba(99, 102, 241, 0.1);
+  border: 1px solid rgba(99, 102, 241, 0.4);
+  font-size: 0.88rem;
+}
+
+.kid-note span {
+  display: block;
+  font-weight: 700;
+  color: #a5b4fc;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.kid-note p {
+  margin: 0.25rem 0 0;
+  color: var(--ink);
+  font-style: italic;
+}
+
+/* ---------- Toast action ---------- */
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.toast-action {
+  min-height: 32px;
+  padding: 0.2rem 0.8rem;
+  border-radius: 999px;
+  background: var(--surface-strong);
+  border: 1px solid var(--border-strong);
+  color: #c7d2fe;
+  font-size: 0.82rem;
+  box-shadow: none;
+}
+
+/* ---------- Transcript ---------- */
+
+details.transcript .transcript-body {
+  max-height: 320px;
+  line-height: 1.5;
+  font-family: inherit;
+  font-size: 0.85rem;
+}
+
+/* ---------- Parents / tokens ---------- */
+
+.token-reveal {
+  margin-top: 0.8rem;
+  padding: 0.8rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  background: rgba(52, 211, 153, 0.08);
+  font-size: 0.88rem;
+}
+
+.token-reveal p {
+  margin: 0 0 0.5rem;
+}
+
+.token-reveal code {
+  display: block;
+  padding: 0.6rem 0.7rem;
+  border-radius: var(--radius-sm);
+  background: rgba(2, 6, 23, 0.6);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+  word-break: break-all;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.88rem;
+}
+
+label.check input {
+  width: auto;
+  margin: 0;
+}
+
+label.inline {
+  flex: 1 1 160px;
+  margin: 0;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.8rem;
+}
+
+label.inline select {
+  margin-top: 0.25rem;
+  padding: 0.5rem 0.7rem;
+  min-height: 40px;
+  font-size: 0.85rem;
+}
+
+.card h3 .chip {
+  vertical-align: middle;
+  margin-left: 0.3rem;
+}
+
+/* ---------- System health ---------- */
+
+.hgrid {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.hrow {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  font-size: 0.88rem;
+}
+
+.hlabel {
+  font-weight: 700;
+}
+
+.hdetail {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin-top: 0.1rem;
+  overflow-wrap: anywhere;
+}
+
+.hdetail a {
+  color: #a5b4fc;
+}
+
+.dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  margin-top: 0.4rem;
+  border-radius: 50%;
+  background: var(--muted);
+  box-shadow: 0 0 0 3px rgba(148, 163, 216, 0.12);
+}
+
+.dot.ok {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.18);
+}
+
+.dot.bad {
+  background: var(--bad);
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.18);
+}
+
+.dot.off {
+  background: var(--warn);
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.16);
+}
+
+.hstats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+  margin: 0.9rem 0 0.5rem;
+}
+
+.hstats div {
+  text-align: center;
+  padding: 0.55rem 0.2rem;
+  border-radius: var(--radius-sm);
+  background: rgba(2, 6, 23, 0.45);
+  border: 1px solid var(--border);
+}
+
+.hstats b {
+  display: block;
+  font-size: 1.25rem;
+  letter-spacing: -0.02em;
+}
+
+.hstats span {
+  color: var(--muted);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.panel h2 .chip {
+  vertical-align: middle;
+  margin-left: 0.3rem;
+}
+
+/* ---------- Config panels ---------- */
+
+details.config {
+  margin-top: 0;
+}
+
+details.config summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+}
+
+details.config summary::-webkit-details-marker {
+  display: none;
+}
+
+details.config summary h2 {
+  margin: 0;
+  flex: 1;
+}
+
+details.config summary::after {
+  content: "›";
+  color: var(--muted);
+  font-size: 1.4rem;
+  transform: rotate(90deg);
+  transition: transform 0.15s;
+}
+
+details.config[open] summary::after {
+  transform: rotate(-90deg);
+}
+
+details.config[open] summary {
+  margin-bottom: 0.6rem;
+}
+
+.field {
+  margin-bottom: 0.4rem;
+}
+
+.field .hint {
+  margin: -0.35rem 0 0.7rem;
+  font-size: 0.78rem;
+}
+
+.field textarea {
+  resize: vertical;
+  min-height: 72px;
+  line-height: 1.4;
+}
+
+.linkish {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: #a5b4fc;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  padding: 0 0.3rem;
+  min-height: 0;
+  cursor: pointer;
+}
+
+.libs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.libs .fchip {
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 0;
+  padding: 0.45rem 0.8rem;
+  text-align: left;
+}
+
+.libs small {
+  display: block;
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+.empty.bad {
+  color: var(--bad);
+}
+
+.plex-libs:empty,
+.ai-result:empty {
+  display: none;
+}
+
+.plex-libs,
+.ai-result {
+  margin-top: 0.6rem;
 }

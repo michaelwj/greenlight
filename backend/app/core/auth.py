@@ -15,7 +15,7 @@ settings = get_settings()
 
 
 def hash_token(raw_token: str) -> str:
-    return hashlib.sha256(f"{settings.app_secret_key}:{raw_token}".encode("utf-8")).hexdigest()
+    return hashlib.sha256(f"{settings.app_secret_key}:{raw_token}".encode()).hexdigest()
 
 
 async def require_parent_auth(

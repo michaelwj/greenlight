@@ -19,6 +19,7 @@ from app.core.config import get_settings
 from app.db.session import SessionLocal
 from app.models.entities import Child, YoutubeAsset, YoutubeRequest, YoutubeStatus
 from app.services.notifications import NotificationService
+from app.services.runtime_settings import apply_overrides
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +65,21 @@ def _respect_youtube_gap() -> None:
 
 def run_download_job(request_id: str, notify: bool = True, force: bool = False) -> None:
     asyncio.run(_run_download_job_async(request_id, notify=notify, force=force))
+    restart_worker_if_stale()
+
+
+def restart_worker_if_stale() -> None:
+    """Runs inside the RQ work-horse. If a newer yt-dlp has been installed on
+    the shared volume since the worker started, ask the parent worker to shut
+    down warmly (after this job); docker restarts it on the new code."""
+    import os
+    import signal
+
+    from app.core.ytdlp_paths import restart_needed
+
+    if restart_needed(Path(get_settings().ytdlp_pkgs_dir)):
+        logger.info("newer yt-dlp on disk; asking the worker to restart")
+        os.kill(os.getppid(), signal.SIGTERM)
 
 
 async def _adopt_sibling_download(session: Any, request: YoutubeRequest) -> bool:
@@ -111,10 +127,14 @@ async def _run_download_job_async(
     media_root.mkdir(parents=True, exist_ok=True)
 
     async with SessionLocal() as session:
+        await apply_overrides(session)
         request = await session.get(YoutubeRequest, request_id)
         if not request:
             return
-        if request.status == YoutubeStatus.REMOVED.value:
+        # A parent may have removed or reopened (undone) this request while
+        # the job sat in the queue; only an approved request gets downloaded.
+        if request.status != YoutubeStatus.APPROVED.value:
+            logger.info("skipping download for %s: status is %s", request_id, request.status)
             return
 
         # Another kid may already have this exact video on disk — share it

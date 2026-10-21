@@ -1,4 +1,4 @@
-/* Family Access — Kid portal
+/* Greenlight — Kid portal
    Mobile-first, playful "cosmic" theme: deep space purple, aurora glows,
    chunky rounded cards, one big obvious submit button. */
 
@@ -288,4 +288,26 @@ button:disabled {
 
 .hidden {
   display: none;
+}
+
+/* ---------- Appeal form ---------- */
+
+.appeal-form {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.appeal-form input {
+  flex: 1 1 180px;
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  font-size: 15px;
+}
+
+.appeal-form .rerequest {
+  margin: 0;
+  flex: 0 0 auto;
 }

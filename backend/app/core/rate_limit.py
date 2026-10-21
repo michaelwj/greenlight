@@ -11,9 +11,19 @@ MAX_REQUESTS = 20
 
 
 async def enforce_kid_rate_limit(request: Request) -> None:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    client_ip = forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else "unknown")
-    key = f"{client_ip}:{request.url.path}"
+    # Siblings share a router, so prefer the kid identity the portal sends
+    # over the source IP; fall back to IP for anything that doesn't say.
+    child_id = (request.headers.get("x-child-id") or "").strip()
+    if child_id:
+        subject = f"child:{child_id}"
+    else:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        subject = (
+            forwarded.split(",")[0].strip()
+            if forwarded
+            else (request.client.host if request.client else "unknown")
+        )
+    key = f"{subject}:{request.url.path}"
 
     now = time.time()
     window_start = now - WINDOW_SECONDS

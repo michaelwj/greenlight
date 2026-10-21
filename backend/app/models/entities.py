@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import uuid4
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text, func
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -124,6 +124,9 @@ class YoutubeRequest(Base):
     minutes_charged: Mapped[int] = mapped_column(Integer, default=0)
     source: Mapped[str] = mapped_column(String(20), default=RequestSource.KID_REQUEST.value)
     status: Mapped[str] = mapped_column(String(20), default=YoutubeStatus.SUBMITTED.value)
+    # A kid may ask once for a denied video to be looked at again, with a note.
+    kid_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    appeal_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     local_file_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     plex_library_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     plex_item_id: Mapped[str | None] = mapped_column(String(120), nullable=True)

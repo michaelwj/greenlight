@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.models.entities import PushSubscription
+from app.models.entities import Child, PushSubscription, YoutubeRequest
 
 logger = logging.getLogger(__name__)
 
@@ -28,9 +28,31 @@ class NotificationService:
         await self._broadcast(title, body, {"type": "youtube_request", "request_id": request.id})
 
     async def send_decision_notification(self, request_id: str, decision: str) -> None:
-        title = f"Request {decision}"
-        body = f"Request {request_id} was {decision}"
-        await self._broadcast(title, body, {"type": "decision", "request_id": request_id, "decision": decision})
+        # Name the video (and who asked) rather than the opaque row id.
+        request = await self.session.get(YoutubeRequest, request_id)
+        video = (request.title or request.youtube_url) if request else request_id
+        who = ""
+        if request:
+            child = await self.session.get(Child, request.requested_by_child_id)
+            who = f" for {child.display_name}" if child else ""
+        title = f"Video {decision}{who}"
+        await self._broadcast(
+            title, video, {"type": "decision", "request_id": request_id, "decision": decision}
+        )
+
+    async def send_appeal_notification(self, request: Any, child_name: str | None) -> None:
+        who = child_name or "A kid"
+        title = f"{who} asked for another look"
+        body = request.title or request.youtube_url
+        if request.kid_note:
+            body = f"{body} — “{request.kid_note}”"
+        await self._broadcast(title, body, {"type": "appeal", "request_id": request.id})
+
+    async def send_review_reminder(self, count: int, oldest_hours: int) -> None:
+        noun = "video" if count == 1 else "videos"
+        title = f"{count} {noun} still waiting for review"
+        body = f"The oldest has been waiting about {oldest_hours} h."
+        await self._broadcast(title, body, {"type": "review_reminder"})
 
     async def send_download_available_notification(self, request: Any) -> None:
         title = "New video on Plex"

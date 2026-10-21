@@ -2,7 +2,7 @@ from typing import Any
 
 import pytest
 
-from app.models.entities import Child, ChannelRule, YoutubeRequest, YoutubeStatus
+from app.models.entities import ChannelRule, Child, YoutubeRequest, YoutubeStatus
 from app.services.budgets import BudgetService
 from app.services.channel_rules import ChannelRuleService
 from app.youtube.pipeline import YoutubeReviewPipeline

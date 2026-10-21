@@ -11,5 +11,8 @@ SessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
+    from app.services.runtime_settings import refresh_if_stale
+
     async with SessionLocal() as session:
+        await refresh_if_stale(session)
         yield session

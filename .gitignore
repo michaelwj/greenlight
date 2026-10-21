@@ -8,3 +8,5 @@ media/
 
 # setup wizard state
 /.setup-done
+*.egg-info/
+backups/

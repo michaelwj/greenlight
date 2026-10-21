@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "greenlight-backend"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Greenlight — a self-hosted, parent-screened YouTube-to-Plex pipeline for families"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -14,13 +14,13 @@ dependencies = [
   "asyncpg>=0.30.0",
   "fastapi>=0.116.0",
   "httpx>=0.28.1",
-  "pydantic>=2.10.0",
+  "pydantic[email]>=2.10.0",
   "pydantic-settings>=2.8.0",
   "pywebpush>=2.0.0",
   "python-dotenv>=1.0.1",
   "redis>=5.2.0",
   "rq>=1.16.2",
-  "sqlalchemy>=2.0.36",
+  "sqlalchemy[asyncio]>=2.0.36",
   "uvicorn[standard]>=0.34.0",
   "yt-dlp[default,curl-cffi]>=2026.8.19",
 ]
@@ -41,5 +41,16 @@ asyncio_mode = "auto"
 [tool.ruff]
 line-length = 100
 
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+# FastAPI's Depends()-in-defaults idiom trips B008 everywhere; it is intentional.
+ignore = ["B008", "E501"]
+
+[tool.ruff.lint.isort]
+known-third-party = ["alembic"]
+
 [tool.setuptools]
 packages = ["app"]
+
+[tool.setuptools.dynamic]
+version = {attr = "app.__version__"}

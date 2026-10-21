@@ -17,7 +17,12 @@ from app.models.entities import (
     YoutubeRequest,
     YoutubeStatus,
 )
-from app.schemas.youtube_requests import YoutubeDecision, YoutubeRequestCreate, YoutubeRequestRead
+from app.schemas.youtube_requests import (
+    YoutubeAppeal,
+    YoutubeDecision,
+    YoutubeRequestCreate,
+    YoutubeRequestRead,
+)
 from app.services.budgets import minutes_for_duration
 from app.services.channel_rules import ChannelRuleService
 from app.services.dispatch import dispatch_after_analysis
@@ -177,26 +182,39 @@ async def list_my_youtube_requests(
 
 @router.get("/pending", response_model=list[YoutubeRequestRead])
 async def list_pending_youtube_requests(
+    child_id: str | None = Query(default=None),
     _: ParentUser = Depends(require_parent_auth),
     db: AsyncSession = Depends(get_db),
 ) -> list[YoutubeRequestRead]:
-    result = await db.execute(
+    query = (
         select(YoutubeRequest)
         .where(YoutubeRequest.status == YoutubeStatus.NEEDS_REVIEW.value)
         .order_by(YoutubeRequest.created_at.asc())
     )
+    if child_id:
+        query = query.where(YoutubeRequest.requested_by_child_id == child_id)
+    result = await db.execute(query)
     return await _reads_with_names(db, list(result.scalars().all()))
 
 
 @router.get("/history", response_model=list[YoutubeRequestRead])
 async def list_youtube_request_history(
     limit: int = Query(default=100, le=500),
-    days: int = Query(default=3, ge=1, le=90),
+    days: int = Query(default=3, ge=1, le=365),
+    child_id: str | None = Query(default=None),
+    status: str | None = Query(default=None),
     _: ParentUser = Depends(require_parent_auth),
     db: AsyncSession = Depends(get_db),
 ) -> list[YoutubeRequestRead]:
+    """Recent requests for the parent's history view, newest first.
+
+    `child_id` narrows to one kid; `status` to one lifecycle status (or the
+    pseudo-status "active" = approved/downloading/available). Filtering
+    happens here rather than in the browser so the `limit` still applies to
+    what the parent actually asked to see.
+    """
     since = datetime.now(UTC) - timedelta(days=days)
-    result = await db.execute(
+    query = (
         select(YoutubeRequest)
         .where(
             YoutubeRequest.created_at >= since,
@@ -207,7 +225,118 @@ async def list_youtube_request_history(
         .order_by(YoutubeRequest.created_at.desc())
         .limit(limit)
     )
+    if child_id:
+        query = query.where(YoutubeRequest.requested_by_child_id == child_id)
+    if status == "active":
+        query = query.where(
+            YoutubeRequest.status.in_(
+                [
+                    YoutubeStatus.APPROVED.value,
+                    YoutubeStatus.DOWNLOADING.value,
+                    YoutubeStatus.AVAILABLE.value,
+                ]
+            )
+        )
+    elif status:
+        query = query.where(YoutubeRequest.status == status)
+    result = await db.execute(query)
     return await _reads_with_names(db, list(result.scalars().all()))
+
+
+@router.get("/{request_id}/transcript")
+async def get_youtube_request_transcript(
+    request_id: str,
+    _: ParentUser = Depends(require_parent_auth),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """The screened transcript, fetched on demand (it's too big to ship with
+    every list row)."""
+    item = await db.get(YoutubeRequest, request_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="YouTube request not found")
+    return {
+        "request_id": item.id,
+        "transcript_text": item.transcript_text,
+        "description": item.description,
+    }
+
+
+@router.post("/{request_id}/appeal", response_model=YoutubeRequestRead)
+async def appeal_youtube_request(
+    request_id: str,
+    payload: YoutubeAppeal,
+    _: None = Depends(require_kid_auth),
+    __: None = Depends(enforce_kid_rate_limit),
+    db: AsyncSession = Depends(get_db),
+) -> YoutubeRequestRead:
+    """A kid asks for a denied video to be looked at again — once, with an
+    optional note. Hard-blocked videos (blocked channel, age-restricted,
+    Shorts) can't be appealed; everything else goes back to the parent queue."""
+    item = await db.get(YoutubeRequest, request_id)
+    if not item or item.requested_by_child_id != payload.child_id:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if item.status != YoutubeStatus.REJECTED.value:
+        raise HTTPException(status_code=422, detail="Only denied videos can be sent back")
+    if (item.appeal_count or 0) >= 1:
+        raise HTTPException(status_code=422, detail="You've already asked once — a parent decides from here.")
+    if (item.hard_rule_results or {}).get("decision") == "blocked":
+        raise HTTPException(status_code=422, detail="This one can't be appealed — it breaks a house rule.")
+
+    item.kid_note = (payload.note or "").strip() or None
+    item.appeal_count = (item.appeal_count or 0) + 1
+    item.status = YoutubeStatus.NEEDS_REVIEW.value
+    item.safety_status = "needs_review"
+    item.parent_decision = None
+    item.decision_source = None
+    item.decided_at = None
+    previous = item.denial_reason
+    item.denial_reason = None
+    item.minutes_charged = 0
+    reasons = list(item.review_reasons or [])
+    reasons.append(
+        f"Kid asked for another look (was denied: {previous})" if previous else "Kid asked for another look"
+    )
+    item.review_reasons = reasons
+    await db.commit()
+    await db.refresh(item)
+
+    child = await db.get(Child, item.requested_by_child_id)
+    await NotificationService(db).send_appeal_notification(item, child.display_name if child else None)
+    return YoutubeRequestRead.model_validate(item)
+
+
+@router.post("/{request_id}/reopen", response_model=YoutubeRequestRead)
+async def reopen_youtube_request(
+    request_id: str,
+    parent: ParentUser = Depends(require_parent_auth),
+    db: AsyncSession = Depends(get_db),
+) -> YoutubeRequestRead:
+    """Undo an approve or deny: put the request back in the review queue.
+
+    An approved request whose download hasn't started yet is simply skipped by
+    the worker (it only downloads approved requests). Once a download is in
+    progress, use Remove instead.
+    """
+    item = await db.get(YoutubeRequest, request_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="YouTube request not found")
+    if item.status not in {YoutubeStatus.APPROVED.value, YoutubeStatus.REJECTED.value}:
+        raise HTTPException(
+            status_code=422, detail="Only approved or denied requests can be put back in the queue"
+        )
+
+    item.status = YoutubeStatus.NEEDS_REVIEW.value
+    item.safety_status = "needs_review"
+    item.parent_decision = None
+    item.decision_source = None
+    item.decided_at = None
+    item.denial_reason = None
+    item.minutes_charged = 0
+    if not item.review_reasons:
+        item.review_reasons = ["Put back in the queue by a parent"]
+    await db.commit()
+    await db.refresh(item)
+    return (await _reads_with_names(db, [item]))[0]
 
 
 @router.get("/{request_id}", response_model=YoutubeRequestRead)

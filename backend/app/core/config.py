@@ -71,13 +71,23 @@ class Settings(BaseSettings):
     download_max_retries: int = Field(default=3, alias="DOWNLOAD_MAX_RETRIES")
     download_retry_delays: str = Field(default="30,60,90", alias="DOWNLOAD_RETRY_DELAYS")
     youtube_min_gap_seconds: int = Field(default=30, alias="YOUTUBE_MIN_GAP_SECONDS")
+    # Nudge parents when something has sat in the review queue this long
+    # (hours). 0 disables. One summary push at most every interval.
+    review_reminder_hours: int = Field(default=3, alias="REVIEW_REMINDER_HOURS")
     digest_weekday: int = Field(default=6, alias="DIGEST_WEEKDAY")  # 0=Mon .. 6=Sun
     digest_hour_utc: int = Field(default=18, alias="DIGEST_HOUR_UTC")
     plex_media_root: str = Field(default="/media/greenlight", alias="PLEX_MEDIA_ROOT")
     plex_url: str = Field(default="", alias="PLEX_URL")
     plex_token: str = Field(default="", alias="PLEX_TOKEN")
     plex_library_section_id: str = Field(default="", alias="PLEX_LIBRARY_SECTION_ID")
-    plex_label: str = Field(default="youtube", alias="PLEX_LABEL")
+    plex_label: str = Field(default="greenlight", alias="PLEX_LABEL")
+    # yt-dlp self-update: newer versions are pip-installed into this shared
+    # volume (PYTHONPATH) so one update serves api, worker and scheduler.
+    ytdlp_pkgs_dir: str = Field(default="/opt/greenlight/pkgs", alias="YTDLP_PKGS_DIR")
+    ytdlp_auto_update: bool = Field(default=True, alias="YTDLP_AUTO_UPDATE")
+    # Daily check of GitHub releases for a newer Greenlight. Off = no request.
+    update_check: bool = Field(default=True, alias="UPDATE_CHECK")
+    github_repo: str = Field(default="michaelwj/greenlight", alias="GITHUB_REPO")
 
 
 @lru_cache(maxsize=1)

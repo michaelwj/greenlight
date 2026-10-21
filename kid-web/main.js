@@ -19,6 +19,7 @@ async function request(path, options = {}) {
   const headers = {
     "Content-Type": "application/json",
     "X-Household-Code": el("householdCode").value.trim(),
+    ...(store.childId ? { "X-Child-Id": store.childId } : {}),
     ...(options.headers || {}),
   };
   const response = await fetch(path, { ...options, headers });
@@ -78,6 +79,16 @@ function canReRequest(item) {
   return (item.status === "failed" || item.status === "removed") && Boolean(item.video_id);
 }
 
+// Denied by a parent or the screener (not a house rule like Shorts or a
+// blocked channel): the kid may ask once for another look.
+function canAppeal(item) {
+  return (
+    item.status === "rejected" &&
+    !(item.appeal_count > 0) &&
+    ((item.hard_rule_results || {}).decision || "") !== "blocked"
+  );
+}
+
 async function refreshRequests() {
   const childId = store.childId;
   if (!childId) return;
@@ -92,11 +103,21 @@ async function refreshRequests() {
       .map((item, index) => {
         const title = item.title || item.youtube_url;
         const label = STATUS_LABELS[item.status] || item.status;
-        const reason = item.denial_reason ? `<div class="footnote">${item.denial_reason}</div>` : "";
+        const reason = item.denial_reason ? `<div class="footnote">${escapeText(item.denial_reason)}</div>` : "";
         const again = canReRequest(item)
           ? `<button class="rerequest" data-idx="${index}">🔁 Ask again</button>`
           : "";
-        return `<div class="request-row"><strong>${label}</strong>${title}${reason}${again}</div>`;
+        const appeal = canAppeal(item)
+          ? `<button class="rerequest appeal" data-idx="${index}">🙏 Ask a parent to look again</button>
+             <form class="appeal-form hidden" data-idx="${index}">
+               <input maxlength="280" placeholder="Why should they? (optional)" autocomplete="off" />
+               <button type="submit" class="rerequest">Send</button>
+             </form>`
+          : "";
+        const asked = item.appeal_count > 0 && item.status === "needs_review"
+          ? `<div class="footnote">You asked for another look${item.kid_note ? `: “${escapeText(item.kid_note)}”` : ""}.</div>`
+          : "";
+        return `<div class="request-row"><strong>${label}</strong>${escapeText(title)}${reason}${asked}${again}${appeal}</div>`;
       })
       .join("");
   } catch {
@@ -104,9 +125,47 @@ async function refreshRequests() {
   }
 }
 
+function escapeText(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+el("requestList").addEventListener("submit", async (event) => {
+  const form = event.target.closest(".appeal-form");
+  if (!form) return;
+  event.preventDefault();
+  const item = lastRequests[Number(form.dataset.idx)];
+  const submit = form.querySelector("button");
+  if (!item || submit.disabled) return;
+  submit.disabled = true;
+  submit.textContent = "Sending…";
+  try {
+    await request(`/api/youtube-requests/${item.id}/appeal`, {
+      method: "POST",
+      body: JSON.stringify({ child_id: store.childId, note: form.querySelector("input").value.trim() || null }),
+    });
+    refreshRequests();
+  } catch (err) {
+    submit.disabled = false;
+    submit.textContent = "Send";
+    form.insertAdjacentHTML("beforeend", `<div class="footnote">${escapeText(err.message)}</div>`);
+  }
+});
+
 el("requestList").addEventListener("click", async (event) => {
+  const appealButton = event.target.closest(".appeal");
+  if (appealButton) {
+    const form = appealButton.parentElement.querySelector(".appeal-form");
+    appealButton.classList.add("hidden");
+    form.classList.remove("hidden");
+    form.querySelector("input").focus({ preventScroll: true });
+    return;
+  }
   const button = event.target.closest(".rerequest");
-  if (!button) return;
+  if (!button || button.closest(".appeal-form")) return;
   const item = lastRequests[Number(button.dataset.idx)];
   if (!item || button.disabled) return;
   button.disabled = true;
@@ -177,7 +236,7 @@ el("submitYoutube").addEventListener("click", async () => {
     output.textContent = `Error: ${err.message}`;
   } finally {
     button.disabled = false;
-    button.textContent = "Submit";
+    button.textContent = "🚀 Send it";
   }
 });
 
