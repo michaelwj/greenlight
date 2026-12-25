@@ -1,11 +1,13 @@
-# Tag a release (git tag v1.2.0 && git push --tags) and this publishes
+# Tag a release (git tag v1.2.0 && git push --tags), run this workflow by hand on that
+# tag (see below), and it publishes
 # ghcr.io/<owner>/greenlight:v1.2.0 + :latest for amd64 and arm64, and
 # creates the GitHub release that the in-app update check reads.
 name: Release
 
+# Started by hand only: pushing a v* tag no longer starts it. To release, push the tag,
+# then run this workflow on that tag: gh workflow run release.yml --ref v1.2.0
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
