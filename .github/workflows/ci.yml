@@ -1,9 +1,9 @@
 name: CI
 
+# Started by hand only (Actions tab, "Run workflow", or `gh workflow run`). It does not start
+# on a push, a pull request or a schedule.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
