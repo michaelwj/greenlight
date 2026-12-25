@@ -40,8 +40,9 @@ reloads automatically).
   `app/services/runtime_settings.py`. Read it via `get_settings()` at call
   time, not at import time, so app-made changes apply.
 - **Releases**: bump `__version__` in `backend/app/__init__.py`, add a
-  CHANGELOG entry, then `git tag vX.Y.Z && git push --tags`. CI builds and
-  publishes the image and the GitHub release.
+  CHANGELOG entry, then `git tag vX.Y.Z && git push --tags`. The tag alone starts
+  nothing: run `gh workflow run release.yml --ref vX.Y.Z` to build and
+  publish the image and the GitHub release.
 - **Scope**: Greenlight is a YouTube screening pipeline for a single
   household. Device management, network blocking, and multi-tenant features
   are out of scope.
