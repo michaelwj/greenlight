@@ -61,6 +61,7 @@ services:
     command: python -m app.workers.scheduler
     volumes:
       - ./backend/app:/app/app
+      - ./media/greenlight:/media/greenlight
 
 volumes:
   postgres_data:

@@ -32,6 +32,8 @@ class YoutubeStatus(StrEnum):
     AVAILABLE = "available"
     FAILED = "failed"
     REMOVED = "removed"
+    # Purged by retention: the file is gone, the history stays.
+    EXPIRED = "expired"
 
 
 class ChannelRuleStatus(StrEnum):

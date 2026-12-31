@@ -141,6 +141,7 @@ const STATUS_CHIPS = {
   rejected: ["bad", "denied"],
   failed: ["bad", "failed"],
   removed: ["", "removed"],
+  expired: ["", "no longer on plex"],
 };
 
 function statusChip(item) {
@@ -242,6 +243,7 @@ const HISTORY_STATUSES = [
   ["rejected", "Denied"],
   ["failed", "Failed"],
   ["downloading", "Downloading"],
+  ["expired", "No longer on Plex"],
 ];
 
 const HISTORY_RANGES = [
@@ -316,8 +318,8 @@ function maintenanceButtons(item) {
   if (item.status === "failed" || item.status === "downloading") {
     buttons.push(`<button data-action="retry-download" class="secondary">Retry download</button>`);
   }
-  if (item.status === "available") {
-    // For when the file was deleted from the Plex library by hand.
+  if (item.status === "available" || item.status === "expired") {
+    // For when the file was deleted by hand or purged by retention.
     buttons.push(`<button data-action="retry-download" class="secondary">Re-download</button>`);
   }
   if (item.status === "failed" || item.status === "analyzing" || item.status === "submitted") {
@@ -333,7 +335,7 @@ function maintenanceButtons(item) {
     buttons.push(`<button data-action="approve">Approve</button>`);
     buttons.push(`<button data-action="reject" class="danger">Deny</button>`);
   }
-  if (item.status !== "removed" && item.status !== "available") {
+  if (!["removed", "available", "expired"].includes(item.status)) {
     buttons.push(`<button data-action="remove" class="ghost">Remove</button>`);
   }
   return buttons.join("");

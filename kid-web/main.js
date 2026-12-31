@@ -40,6 +40,7 @@ const STATUS_LABELS = {
   rejected: "❌ not approved",
   failed: "⚠️ something went wrong",
   removed: "🗑️ removed — you can ask again",
+  expired: "📼 no longer on Plex — you can ask again",
 };
 
 async function loadChildren() {
@@ -72,11 +73,11 @@ async function refreshBudget() {
 
 let lastRequests = [];
 
-// A failed/removed request can be asked for again — but only when we still
+// A failed/removed/expired request can be asked for again — but only when we still
 // have a real video link (invalid-URL failures have no video_id; the kid
 // needs to paste a proper link instead). Rejected videos can't be re-asked.
 function canReRequest(item) {
-  return (item.status === "failed" || item.status === "removed") && Boolean(item.video_id);
+  return ["failed", "removed", "expired"].includes(item.status) && Boolean(item.video_id);
 }
 
 // Denied by a parent or the screener (not a house rule like Shorts or a

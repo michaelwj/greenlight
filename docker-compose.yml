@@ -74,6 +74,8 @@ services:
       - db
     command: python -m app.workers.scheduler
     volumes:
+      # Retention deletes expired videos, so the scheduler needs the files too.
+      - ${MEDIA_ROOT:-./media}:/media/greenlight
       - ytdlp_pkgs:/opt/greenlight/pkgs
 
 volumes:

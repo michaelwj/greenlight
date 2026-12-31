@@ -113,7 +113,7 @@ async def create_youtube_request(
         (
             await db.execute(
                 select(YoutubeRequest)
-                .where(dup_filter, YoutubeRequest.status.notin_(["rejected", "failed", "removed"]))
+                .where(dup_filter, YoutubeRequest.status.notin_(["rejected", "failed", "removed", "expired"]))
                 .order_by(YoutubeRequest.created_at.desc())
                 .limit(1)
             )
@@ -450,8 +450,8 @@ async def retry_youtube_download(
     db: AsyncSession = Depends(get_db),
 ) -> YoutubeRequestRead:
     """Re-enqueue just the download for an already-approved request — a failed
-    or stalled download, or an 'available' video whose file was deleted from
-    the library. No re-screening, no budget re-charge."""
+    or stalled download, or a video whose file was deleted from the library or
+    purged by retention. No re-screening, no budget re-charge."""
     item = await db.get(YoutubeRequest, request_id)
     if not item:
         raise HTTPException(status_code=404, detail="YouTube request not found")
@@ -459,6 +459,7 @@ async def retry_youtube_download(
         YoutubeStatus.FAILED.value,
         YoutubeStatus.DOWNLOADING.value,
         YoutubeStatus.AVAILABLE.value,
+        YoutubeStatus.EXPIRED.value,
     }
     if item.status not in allowed:
         raise HTTPException(

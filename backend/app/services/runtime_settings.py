@@ -82,8 +82,12 @@ SPECS: tuple[SettingSpec, ...] = (
     SettingSpec("short_video_review_minutes", "screening", "Short-video depth check (minutes)",
                 "Videos shorter than this never auto-approve. 0 disables.", "int", min=0, max=120),
     # ---- housekeeping ----
+    SettingSpec("video_retention_days", "housekeeping", "Purge all videos after (days)",
+                "Deletes every download from Plex this long after it arrives, learning videos "
+                "included. History stays. 0 turns this off.", "int", min=0, max=3650),
     SettingSpec("entertainment_retention_days", "housekeeping", "Keep fun videos for (days)",
-                "Educational downloads are kept forever. 0 keeps everything.", "int", min=0, max=3650),
+                "Only matters if shorter than the purge above, or if that is off. 0 turns this off.",
+                "int", min=0, max=3650),
     SettingSpec("review_reminder_hours", "housekeeping", "Remind me after (hours)",
                 "One push when videos have waited this long. 0 disables.", "int", min=0, max=168),
     SettingSpec("subscription_poll_hours", "housekeeping", "Check subscriptions every (hours)",

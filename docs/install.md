@@ -83,6 +83,10 @@ Policy knobs, all editable under **Settings → Screening policy** (or in
 - `AI_CONFIDENCE_THRESHOLD`, `AUTO_APPROVE_ENTERTAINMENT`,
   `YOUTUBE_MAX_DURATION_SECONDS`, `SHORT_VIDEO_REVIEW_MINUTES`,
   `DAILY_REQUEST_LIMIT`, `DEFAULT_ENTERTAINMENT_WEEKLY_MINUTES`.
+- `VIDEO_RETENTION_DAYS` — purge every video from Plex this many days after
+  download, learning videos included (default 0, never). Parents keep the history
+  and can re-download. `ENTERTAINMENT_RETENTION_DAYS` (default 30) does the
+  same for entertainment only; the shorter window applies.
 - `REVIEW_REMINDER_HOURS` — one push when videos have been waiting for review
   this long (default 3; 0 disables).
 
