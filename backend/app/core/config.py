@@ -51,6 +51,16 @@ class Settings(BaseSettings):
         ),
         alias="SENSITIVE_TOPICS",
     )
+    # The only thing that stops a video from a trusted channel: the AI finding
+    # any of this in it. Comma-separated, read by the screener verbatim.
+    trusted_channel_blocks: str = Field(
+        default=(
+            "sexually explicit or sexually suggestive content, nudity, "
+            "graphic violence or cruelty, hate or slurs, "
+            "glorifying drug use or crime, self-harm"
+        ),
+        alias="TRUSTED_CHANNEL_BLOCKS",
+    )
     daily_request_limit: int = Field(default=10, alias="DAILY_REQUEST_LIMIT")
     household_timezone: str = Field(default="America/Chicago", alias="HOUSEHOLD_TIMEZONE")
     # Videos shorter than this never auto-approve — short runtimes are a spam /

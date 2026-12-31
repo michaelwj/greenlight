@@ -9,7 +9,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.models.entities import YoutubeAsset, YoutubeRequest, YoutubeStatus
+from app.models.entities import Child, YoutubeAsset, YoutubeRequest, YoutubeStatus
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,8 @@ class RetentionCleanupService:
 
     `video_retention_days` applies to every video, and
     `entertainment_retention_days` to entertainment only; whichever is shorter
-    wins and 0 turns a window off. Purged requests become "expired", so parents
+    wins and 0 turns a window off. A kid's own `video_retention_days` replaces
+    both for that kid's requests (0 keeps them). Purged requests become "expired", so parents
     keep the history and can re-download.
     """
 
@@ -50,7 +51,10 @@ class RetentionCleanupService:
         self.session = session
         self.settings = get_settings()
 
-    def _window_days(self, request: YoutubeRequest) -> int | None:
+    def _window_days(self, request: YoutubeRequest, per_kid: dict[str, int]) -> int | None:
+        own = per_kid.get(request.requested_by_child_id)
+        if own is not None:
+            return own or None
         windows = [self.settings.video_retention_days]
         if request.allowance_bucket == "entertainment":
             windows.append(self.settings.entertainment_retention_days)
@@ -58,9 +62,11 @@ class RetentionCleanupService:
 
     async def run(self) -> int:
         """Purge everything past its window; returns how many requests."""
+        per_kid = await self._kid_windows()
         windows = [
             days
             for days in (
+                *per_kid.values(),
                 self.settings.video_retention_days,
                 self.settings.entertainment_retention_days,
             )
@@ -93,7 +99,7 @@ class RetentionCleanupService:
         purged = 0
         unreachable = 0
         for request in candidates:
-            days = self._window_days(request)
+            days = self._window_days(request, per_kid)
             if days is None:
                 continue
             # The clock restarts when a parent re-downloads a video.
@@ -126,6 +132,14 @@ class RetentionCleanupService:
                 unreachable,
             )
         return purged
+
+    async def _kid_windows(self) -> dict[str, int]:
+        result = await self.session.execute(
+            select(Child.id, Child.video_retention_days).where(
+                Child.video_retention_days.is_not(None)
+            )
+        )
+        return {child_id: days for child_id, days in result.all()}
 
     async def _download_times(self) -> dict[str, datetime]:
         result = await self.session.execute(

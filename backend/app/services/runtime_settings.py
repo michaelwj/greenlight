@@ -72,7 +72,11 @@ SPECS: tuple[SettingSpec, ...] = (
                 "Below this nothing auto-approves.", "float", min=0, max=1),
     # ---- screening ----
     SettingSpec("sensitive_topics", "screening", "Topics that always need a parent",
-                "Plain language, comma-separated. The screener reads this verbatim.", "text"),
+                "Plain language, comma-separated. The screener reads this verbatim. "
+                "Doesn't apply to trusted channels.", "text"),
+    SettingSpec("trusted_channel_blocks", "screening", "What still blocks a trusted channel",
+                "Videos from trusted channels are approved unless the screener finds this in them.",
+                "text"),
     SettingSpec("auto_approve_entertainment", "screening", "Auto-approve clean entertainment",
                 "Off: entertainment always needs a parent unless the channel is trusted.", "bool"),
     SettingSpec("require_transcript_for_auto_approve", "screening", "Require a transcript to auto-approve",

@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from app.core.rate_limit import enforce_kid_rate_limit
 from app.db.session import get_db
 from app.models.entities import (
+    ChannelRuleStatus,
     Child,
     DecisionSource,
     ParentUser,
@@ -189,7 +190,7 @@ async def list_pending_youtube_requests(
     query = (
         select(YoutubeRequest)
         .where(YoutubeRequest.status == YoutubeStatus.NEEDS_REVIEW.value)
-        .order_by(YoutubeRequest.created_at.asc())
+        .order_by(YoutubeRequest.created_at.desc())
     )
     if child_id:
         query = query.where(YoutubeRequest.requested_by_child_id == child_id)
@@ -370,7 +371,10 @@ async def approve_youtube_request(
     bucket = item.allowance_bucket or bucket_for_category(item.classified_category or "other")
     if bucket == "entertainment":
         item.allowance_bucket = "entertainment"
-        item.minutes_charged = minutes_for_duration(item.duration_seconds)
+        # Trusted channels don't use up fun minutes, however they get approved.
+        channel_status = await ChannelRuleService(db).lookup(item.channel_id, item.channel_name)
+        trusted = channel_status == ChannelRuleStatus.TRUSTED.value
+        item.minutes_charged = 0 if trusted else minutes_for_duration(item.duration_seconds)
     await db.commit()
     await db.refresh(item)
     enqueue_download(item.id)

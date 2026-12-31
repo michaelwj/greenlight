@@ -120,6 +120,27 @@ async def test_shared_file_survives_until_last_request_expires(db_session, tmp_p
     assert not path.exists()
 
 
+@pytest.mark.parametrize(
+    ("household", "own", "bucket", "status"),
+    [
+        (3, None, "educational", "expired"),
+        (3, 10, "educational", "available"),
+        (3, 0, "entertainment", "available"),  # 0 also overrides the entertainment window
+        (0, 2, "educational", "expired"),
+    ],
+)
+async def test_a_kids_own_window_replaces_the_household_one(
+    db_session, tmp_path, windows, household, own, bucket, status
+) -> None:
+    windows(household, 4)
+    request = await _video(db_session, tmp_path / "v.mp4", days_old=5, bucket=bucket)
+    child = await db_session.get(Child, request.requested_by_child_id)
+    child.video_retention_days = own
+    await db_session.commit()
+    await RetentionCleanupService(db_session).run()
+    assert request.status == status
+
+
 async def test_redownload_restarts_the_clock(db_session, tmp_path, windows) -> None:
     windows(3, 0)
     request = await _video(db_session, tmp_path / "again.mp4", days_old=40, asset_age=1)

@@ -127,23 +127,55 @@ class YoutubeReviewPipeline:
         bucket = bucket_for_category(ai_result["category"])
         request.allowance_bucket = bucket
 
-        await self._decide(request, metadata, transcript_text, channel_status, hard_rules, ai_result, bucket)
+        if channel_status == ChannelRuleStatus.TRUSTED.value:
+            self._decide_trusted(request, hard_rules, ai_result)
+        else:
+            await self._decide(request, transcript_text, hard_rules, ai_result, bucket)
 
         await self.session.commit()
         await self.session.refresh(request)
         return request
 
+    def _decide_trusted(
+        self, request: YoutubeRequest, hard_rules: HardRuleResult, ai_result: dict[str, Any]
+    ) -> None:
+        """A parent already approved this channel, so length, topic, category and
+        the fun-minute budget don't apply. Only objectionable content does."""
+        found = [str(item) for item in ai_result.get("objectionable_content") or []]
+        confident = ai_result["confidence"] >= self.settings.ai_confidence_threshold
+        reasons = [f"Found in this video: {item}" for item in found]
+        if found:
+            request.ai_concerns = list(request.ai_concerns or []) + found
+            if confident:
+                request.safety_status = YoutubeSafetyStatus.BLOCKED.value
+                self._deny(request, "flagged_by_screening")
+                return
+        elif ai_result["safety_status"] == "unsafe":
+            reasons.append("The screener called this unsafe without saying what it found")
+        elif ai_result.get("objectionable_content") is None or any(
+            str(c).startswith("ai_error:") for c in ai_result["concerns"]
+        ):
+            reasons.append("The AI screener failed, so this video hasn't been checked")
+        # What's left of the hard rules here means it can't be downloaded yet.
+        reasons.extend(f"Rule flag: {r}" for r in hard_rules.reasons)
+
+        if reasons:
+            request.safety_status = YoutubeSafetyStatus.NEEDS_REVIEW.value
+            request.status = YoutubeStatus.NEEDS_REVIEW.value
+            request.review_reasons = reasons
+            return
+        request.safety_status = YoutubeSafetyStatus.APPROVED.value
+        self._approve(request, charge_minutes=0)
+
     async def _decide(
         self,
         request: YoutubeRequest,
-        metadata: dict[str, Any],
         transcript_text: str | None,
-        channel_status: str | None,
         hard_rules: HardRuleResult,
         ai_result: dict[str, Any],
         bucket: str,
     ) -> None:
-        trusted = channel_status == ChannelRuleStatus.TRUSTED.value
+        """Everything that isn't from a trusted or blocked channel."""
         threshold = self.settings.ai_confidence_threshold
         safety = ai_result["safety_status"]
         confident = ai_result["confidence"] >= threshold
@@ -194,19 +226,16 @@ class YoutubeReviewPipeline:
             request.status = YoutubeStatus.NEEDS_REVIEW.value
             request.review_reasons = reasons or ["Did not meet any auto-approve rule"]
 
-        # Sensitive topics and short videos never auto-approve — not even from
-        # trusted channels.
+        # Sensitive topics and short videos never auto-approve.
         if flagged_topics or too_short:
             needs_review()
             return
 
         if bucket == "educational":
-            if hard_rules.passed and (trusted or clean_and_confident):
+            if hard_rules.passed and clean_and_confident:
                 request.safety_status = YoutubeSafetyStatus.APPROVED.value
                 self._approve(request, charge_minutes=0)
             else:
-                if not trusted and not reasons:
-                    reasons.append("Channel is not on the trusted list")
                 needs_review()
             return
 
@@ -218,18 +247,17 @@ class YoutubeReviewPipeline:
             self._deny(request, "budget_exhausted")
             return
 
-        auto_ok = trusted or (self.settings.auto_approve_entertainment and clean_and_confident)
+        auto_ok = self.settings.auto_approve_entertainment and clean_and_confident
         if hard_rules.passed and auto_ok:
             request.safety_status = YoutubeSafetyStatus.APPROVED.value
             self._approve(request, charge_minutes=minutes)
         else:
-            if not trusted:
-                if self.settings.auto_approve_entertainment:
-                    reasons.append("Channel is not on the trusted list")
-                else:
-                    reasons.append(
-                        "Entertainment videos always need a parent decision (channel not trusted)"
-                    )
+            if self.settings.auto_approve_entertainment:
+                reasons.append("Channel is not on the trusted list")
+            else:
+                reasons.append(
+                    "Entertainment videos always need a parent decision (channel not trusted)"
+                )
             needs_review()
 
     def _approve(self, request: YoutubeRequest, charge_minutes: int) -> None:
@@ -285,6 +313,9 @@ class YoutubeReviewPipeline:
         self, metadata: dict[str, Any], channel_status: str | None, youtube_url: str = ""
     ) -> HardRuleResult:
         reasons: list[str] = []
+        # Shorts, length and past livestreams are about what a kid may pick on
+        # their own; a parent has already vouched for a trusted channel.
+        trusted = channel_status == ChannelRuleStatus.TRUSTED.value
 
         title = (metadata.get("title") or "").lower()
         duration = int(metadata.get("duration") or 0)
@@ -296,10 +327,10 @@ class YoutubeReviewPipeline:
             or (0 < duration <= 60)
             or (aspect_ratio is not None and float(aspect_ratio) < 1)
         )
-        if looks_like_short:
+        if looks_like_short and not trusted:
             reasons.append("shorts_not_allowed")
 
-        if metadata.get("is_live") or metadata.get("was_live"):
+        if metadata.get("is_live") or (metadata.get("was_live") and not trusted):
             reasons.append("livestream_not_allowed")
 
         if int(metadata.get("age_limit") or 0) > 0:
@@ -311,7 +342,7 @@ class YoutubeReviewPipeline:
 
         max_duration = self.settings.youtube_max_duration_seconds
         duration = metadata.get("duration")
-        if duration and max_duration and int(duration) > max_duration:
+        if duration and max_duration and int(duration) > max_duration and not trusted:
             reasons.append("duration_over_limit")
 
         if channel_status == ChannelRuleStatus.BLOCKED.value:

@@ -59,6 +59,8 @@ class ParentUser(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True)
     auth_token_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_admin: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Notification types this parent switched off (see NOTIFICATION_TYPES).
+    muted_notifications: Mapped[list | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -82,6 +84,8 @@ class Child(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # None -> fall back to the global DAILY_REQUEST_LIMIT setting.
     daily_request_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # None -> household retention settings; 0 -> keep this kid's videos.
+    video_retention_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

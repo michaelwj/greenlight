@@ -553,6 +553,24 @@ async function undoDecision(id) {
   else if (activeTab === "history") renderHistory({ silent: true });
 }
 
+// Newest requests go on top, so a background refresh can add cards above what
+// the parent is reading. Hold the first card on screen where it is, unless they
+// are at the top, where seeing the new one arrive is the point.
+function keepPlace(listEl, update) {
+  const anchor =
+    window.scrollY > 0
+      ? [...listEl.querySelectorAll(".card[data-id]")].find((card) => card.getBoundingClientRect().bottom > 0)
+      : null;
+  const id = anchor?.dataset.id;
+  const top = anchor?.getBoundingClientRect().top;
+  update();
+  // The refresh may have swapped the card for a re-rendered one, or dropped it.
+  const same = id && [...listEl.querySelectorAll(".card[data-id]")].find((card) => card.dataset.id === id);
+  if (!same) return;
+  const moved = same.getBoundingClientRect().top - top;
+  if (moved) window.scrollBy({ top: moved, behavior: "instant" });
+}
+
 // Reconcile a list of cards with fresh items: drop what's gone, add what's
 // new, re-render only cards whose `updated_at` changed, and leave untouched
 // anything the parent is mid-interaction with. No scroll jump.
@@ -612,8 +630,10 @@ async function renderReview({ silent = false } = {}) {
     const emptyHtml = filters.kid
       ? `<div class="panel"><div class="empty">Nothing waiting for ${escapeHtml(kidName(filters.kid))} 🎉</div></div>`
       : REVIEW_EMPTY;
-    syncList(list, items, (item) => requestCard(item, { showActions: true }), emptyHtml);
-    if (items.length) list.prepend(htmlToElement(filterSummary(items.length, all.length, "waiting")));
+    keepPlace(list, () => {
+      syncList(list, items, (item) => requestCard(item, { showActions: true }), emptyHtml);
+      if (items.length) list.prepend(htmlToElement(filterSummary(items.length, all.length, "waiting")));
+    });
     wireRequestActions(list, (card) => {
       // Approve / trust / deny all move the item out of the queue.
       leaveCard(card, () => showEmptyIfNeeded(list, emptyHtml));
@@ -657,8 +677,10 @@ async function renderHistory({ silent = false } = {}) {
     const emptyHtml = `<div class="panel"><div class="empty">No matching requests in the last ${
       range ? range[1].toLowerCase() : `${filters.days} days`
     }.</div></div>`;
-    syncList(list, items, (item) => requestCard(item, { showActions: false }), emptyHtml);
-    if (items.length) list.prepend(htmlToElement(filterSummary(items.length, items.length, "requests")));
+    keepPlace(list, () => {
+      syncList(list, items, (item) => requestCard(item, { showActions: false }), emptyHtml);
+      if (items.length) list.prepend(htmlToElement(filterSummary(items.length, items.length, "requests")));
+    });
     const onHistoryDone = (card, action, updated) => {
       if (action === "remove") {
         leaveCard(card, () => showEmptyIfNeeded(list, emptyHtml));
@@ -682,6 +704,29 @@ async function renderKids() {
   pane.innerHTML = `<div class="empty">Loading…</div>`;
   try {
     const kids = await loadKids(true);
+    // The household default is an admin setting; other parents just don't see it.
+    let purgeDays = null;
+    try {
+      const rows = await get("/api/settings");
+      purgeDays = rows.find((row) => row.key === "video_retention_days")?.value ?? null;
+    } catch {
+      /* not an admin */
+    }
+    const purgePanel =
+      purgeDays == null
+        ? ""
+        : `
+      <div class="panel">
+        <h2>Video purge</h2>
+        <div class="row">
+          <label>Delete videos after (days)
+            <input type="number" id="purgeDays" min="0" max="3650" inputmode="numeric" value="${purgeDays}" />
+          </label>
+          <button id="savePurgeBtn">Save</button>
+        </div>
+        <p class="hint">For every kid without their own number below. 0 never deletes. Files past the limit
+          are deleted within the hour; history stays.</p>
+      </div>`;
     const addPanel = `
       <div class="panel">
         <h2>Add a kid</h2>
@@ -718,9 +763,17 @@ async function renderKids() {
                 <input type="number" class="limit-input" min="0"
                   value="${kid.daily_request_limit ?? ""}" placeholder="default" />
               </label>
+            </div>
+            <div class="row">
+              <label>Delete videos after (days)
+                <input type="number" class="purge-input" min="0" max="3650" inputmode="numeric"
+                  value="${kid.video_retention_days ?? ""}"
+                  placeholder="${purgeDays == null ? "default" : `default (${purgeDays || "never"})`}" />
+              </label>
               <button data-action="save-kid" class="secondary">Save</button>
             </div>
-            <p class="hint">Leave "requests per day" empty to use the household default.</p>
+            <p class="hint">Leave "requests per day" or "delete videos" empty to use the household default.
+              0 days never deletes.</p>
             <div class="actions">
               <button data-action="view-history" class="ghost">View ${escapeHtml(kid.display_name)}'s history</button>
               <button data-action="rename-kid" class="ghost">Rename</button>
@@ -730,8 +783,21 @@ async function renderKids() {
       })
     );
     pane.innerHTML =
+      purgePanel +
       addPanel +
       (cards.length ? cards.join("") : `<div class="panel"><div class="empty">No kids yet — add one above.</div></div>`);
+
+    $("#savePurgeBtn")?.addEventListener("click", async () => {
+      const days = $("#purgeDays").value.trim();
+      if (days === "") return toast("Enter a number of days, or 0 to never delete", true);
+      try {
+        await put("/api/settings", { values: { video_retention_days: days } });
+        toast(Number(days) ? `Videos are deleted after ${days} days` : "Purge is off");
+        renderKids();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
 
     $("#addKidBtn").addEventListener("click", async () => {
       const name = $("#newKidName").value.trim();
@@ -792,6 +858,10 @@ async function renderKids() {
           const rawLimit = card.querySelector(".limit-input").value.trim();
           await put(`/api/children/${id}/request-limit`, {
             daily_request_limit: rawLimit === "" ? null : Number(rawLimit),
+          });
+          const rawPurge = card.querySelector(".purge-input").value.trim();
+          await put(`/api/children/${id}/retention`, {
+            video_retention_days: rawPurge === "" ? null : Number(rawPurge),
           });
           toast("Saved");
           renderKids();
@@ -873,6 +943,9 @@ async function renderChannels() {
           </label>
           <button id="addChannelBtn">Add</button>
         </div>
+        <p class="hint">Videos from a trusted channel are approved automatically, whatever their length or
+          category, and don't use fun minutes. Only what's listed under Settings → Screening policy →
+          "What still blocks a trusted channel" stops them.</p>
         <p class="hint">Tip: "Approve + trust channel" on a review card is the most reliable way to trust a channel — it records the channel id, which subscriptions need.</p>
       </div>
       ${rows || `<div class="panel"><div class="empty">No channel rules yet.</div></div>`}`;
@@ -1413,6 +1486,38 @@ async function renderConfig(me) {
   });
 }
 
+// Per-parent switches; each one saves as soon as it's tapped.
+async function renderNotifyChoices() {
+  const host = $("#notifyChoices");
+  let choices;
+  try {
+    choices = await get("/api/me/notifications");
+  } catch (err) {
+    host.innerHTML = `<p class="hint">${escapeHtml(err.message)}</p>`;
+    return;
+  }
+  host.innerHTML = `<p class="hint">Notify me when:</p>${choices
+    .map(
+      (c) => `<label class="check"><input type="checkbox" data-notify="${escapeHtml(c.key)}" ${
+        c.enabled ? "checked" : ""
+      } /> ${escapeHtml(c.label)}</label>`
+    )
+    .join("")}<p class="hint">Only changes your own notifications, on all your devices.</p>`;
+  host.querySelectorAll("[data-notify]").forEach((box) => {
+    box.addEventListener("change", async () => {
+      box.disabled = true;
+      try {
+        await put("/api/me/notifications", { enabled: { [box.dataset.notify]: box.checked } });
+        toast(box.checked ? "Notification on" : "Notification off");
+      } catch (err) {
+        box.checked = !box.checked;
+        toast(err.message, true);
+      }
+      box.disabled = false;
+    });
+  });
+}
+
 async function renderSettings() {
   let me = null;
   try {
@@ -1423,6 +1528,7 @@ async function renderSettings() {
   renderSystem(me);
   renderParents();
   renderConfig(me);
+  renderNotifyChoices();
   const status = $("#pushStatus");
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
     status.textContent = "Push is not supported in this browser. On iOS, add this page to your Home Screen first.";

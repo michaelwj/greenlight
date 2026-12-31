@@ -25,3 +25,13 @@ class ParentWithToken(ParentRead):
     """Returned exactly once, when a parent is created or their token rotated."""
 
     token: str
+
+
+class NotificationChoice(BaseModel):
+    key: str
+    label: str
+    enabled: bool
+
+
+class NotificationUpdate(BaseModel):
+    enabled: dict[str, bool]  # notification key -> on/off; omitted keys keep their value

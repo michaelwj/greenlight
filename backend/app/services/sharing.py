@@ -5,12 +5,14 @@ from datetime import UTC, datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.entities import (
+    ChannelRuleStatus,
     DecisionSource,
     YoutubeRequest,
     YoutubeSafetyStatus,
     YoutubeStatus,
 )
 from app.services.budgets import BudgetService, minutes_for_duration
+from app.services.channel_rules import ChannelRuleService
 
 # Statuses where the source request has a finished screening verdict that a
 # second kid can inherit.
@@ -70,9 +72,14 @@ async def clone_request_for_child(
         ]
     else:
         # Already approved for a sibling: inherit that, but charge this kid's
-        # own budget for entertainment.
+        # own budget for entertainment (trusted channels are exempt).
         minutes = 0
-        if (source.allowance_bucket or "") == "entertainment":
+        channel_status = await ChannelRuleService(session).lookup(
+            source.channel_id, source.channel_name
+        )
+        if (
+            source.allowance_bucket or ""
+        ) == "entertainment" and channel_status != ChannelRuleStatus.TRUSTED.value:
             minutes = minutes_for_duration(source.duration_seconds)
             budget = await BudgetService(session).status(child_id)
             if minutes > budget.remaining_minutes:

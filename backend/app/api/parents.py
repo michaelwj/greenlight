@@ -15,8 +15,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.auth import hash_token, require_admin, require_parent_auth
 from app.db.session import get_db
 from app.models.entities import ParentUser, PushSubscription
-from app.schemas.parents import ParentCreate, ParentRead, ParentWithToken
+from app.schemas.parents import (
+    NotificationChoice,
+    NotificationUpdate,
+    ParentCreate,
+    ParentRead,
+    ParentWithToken,
+)
 from app.services.audit import write_audit_log
+from app.services.notifications import NOTIFICATION_TYPES
 
 router = APIRouter(prefix="/api", tags=["parents"])
 
@@ -43,6 +50,39 @@ async def whoami(
     db: AsyncSession = Depends(get_db),
 ) -> ParentRead:
     return _read(me, me, await _device_counts(db))
+
+
+def _notification_choices(parent: ParentUser) -> list[NotificationChoice]:
+    muted = parent.muted_notifications or []
+    return [
+        NotificationChoice(key=key, label=label, enabled=key not in muted)
+        for key, label in NOTIFICATION_TYPES.items()
+    ]
+
+
+@router.get("/me/notifications", response_model=list[NotificationChoice])
+async def my_notifications(
+    me: ParentUser = Depends(require_parent_auth),
+) -> list[NotificationChoice]:
+    return _notification_choices(me)
+
+
+@router.put("/me/notifications", response_model=list[NotificationChoice])
+async def update_my_notifications(
+    payload: NotificationUpdate,
+    me: ParentUser = Depends(require_parent_auth),
+    db: AsyncSession = Depends(get_db),
+) -> list[NotificationChoice]:
+    """Switch notification types on or off for this parent, on all their devices."""
+    unknown = set(payload.enabled) - set(NOTIFICATION_TYPES)
+    if unknown:
+        raise HTTPException(status_code=422, detail=f"Unknown notification: {sorted(unknown)[0]}")
+    muted = set(me.muted_notifications or [])
+    for key, enabled in payload.enabled.items():
+        muted.discard(key) if enabled else muted.add(key)
+    me.muted_notifications = sorted(muted)
+    await db.commit()
+    return _notification_choices(me)
 
 
 @router.get("/parents", response_model=list[ParentRead])
