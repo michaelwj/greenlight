@@ -50,7 +50,8 @@ Kid pastes a YouTube link ──► Screening pipeline ──► one of three ou
   parent sees the note in the queue.
 - **Screening** — hard rules (Shorts blocked, duration caps, age-restriction),
   AI classification of transcript + metadata with a configurable
-  `SENSITIVE_TOPICS` list that never auto-approves, channel trust, weekly
+  `SENSITIVE_TOPICS` list that never auto-approves, trusted channels (approved
+  unless the AI finds explicit or otherwise objectionable content), weekly
   entertainment budgets, per-day request caps, short-video depth checks.
 - **Downloads** — yt-dlp with SponsorBlock ad/promo stripping, Apple-friendly
   h264+AAC selection, polite rate limiting with progressive retry, embedded

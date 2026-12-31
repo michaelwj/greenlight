@@ -51,6 +51,16 @@ class Settings(BaseSettings):
         ),
         alias="SENSITIVE_TOPICS",
     )
+    # The only thing that stops a video from a trusted channel: the AI finding
+    # any of this in it. Comma-separated, read by the screener verbatim.
+    trusted_channel_blocks: str = Field(
+        default=(
+            "sexually explicit or sexually suggestive content, nudity, "
+            "graphic violence or cruelty, hate or slurs, "
+            "glorifying drug use or crime, self-harm"
+        ),
+        alias="TRUSTED_CHANNEL_BLOCKS",
+    )
     daily_request_limit: int = Field(default=10, alias="DAILY_REQUEST_LIMIT")
     household_timezone: str = Field(default="America/Chicago", alias="HOUSEHOLD_TIMEZONE")
     # Videos shorter than this never auto-approve — short runtimes are a spam /
@@ -66,6 +76,9 @@ class Settings(BaseSettings):
     transcript_max_chars: int = Field(default=12000, alias="TRANSCRIPT_MAX_CHARS")
     subscription_poll_hours: int = Field(default=6, alias="SUBSCRIPTION_POLL_HOURS")
     subscription_max_new_per_poll: int = Field(default=3, alias="SUBSCRIPTION_MAX_NEW_PER_POLL")
+    # Purge every video, whatever its category, this many days after download.
+    # 0 keeps them (entertainment still follows its own window below).
+    video_retention_days: int = Field(default=0, alias="VIDEO_RETENTION_DAYS")
     entertainment_retention_days: int = Field(default=30, alias="ENTERTAINMENT_RETENTION_DAYS")
     sponsorblock_enabled: bool = Field(default=True, alias="SPONSORBLOCK_ENABLED")
     download_max_retries: int = Field(default=3, alias="DOWNLOAD_MAX_RETRIES")

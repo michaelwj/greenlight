@@ -104,3 +104,25 @@ async def test_kid_rate_limit_keys_on_child_header() -> None:
     await rate_limit.enforce_kid_rate_limit(req("bob"))
     await rate_limit.enforce_kid_rate_limit(req(None))
     rate_limit._BUCKET.clear()
+
+
+async def test_pending_lists_newest_first(db_session) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    kid = Child(display_name="Kid")
+    db_session.add(kid)
+    await db_session.commit()
+    now = datetime.now(UTC)
+    for title, hours in [("middle", 5), ("newest", 1), ("oldest", 48)]:
+        db_session.add(
+            YoutubeRequest(
+                requested_by_child_id=kid.id,
+                youtube_url=f"https://youtube.com/watch?v={title}",
+                title=title,
+                status=YoutubeStatus.NEEDS_REVIEW.value,
+                created_at=now - timedelta(hours=hours),
+            )
+        )
+    await db_session.commit()
+    pending = await list_pending_youtube_requests(child_id=None, _=None, db=db_session)
+    assert [item.title for item in pending] == ["newest", "middle", "oldest"]

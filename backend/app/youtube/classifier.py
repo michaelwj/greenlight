@@ -37,7 +37,8 @@ Given a video's title, channel, description, and transcript, respond with ONLY a
   "confidence": number between 0 and 1,
   "summary": one-sentence summary a parent can skim,
   "concerns": array of short strings (empty if none),
-  "flagged_topics": array of short strings (empty if none)
+  "flagged_topics": array of short strings (empty if none),
+  "objectionable_content": array of short strings (empty if none)
 }
 
 Rules:
@@ -65,7 +66,16 @@ Parent-review topics: the parents require a human decision on these subjects:
 If the video touches ANY of them — even briefly, jokingly, or as innuendo — list each
 matching topic (short phrase) in "flagged_topics". A flagged topic does NOT by itself make
 the video "unsafe" or change its category; it just routes the video to a parent. Leave
-"flagged_topics" empty when none apply."""
+"flagged_topics" empty when none apply.
+
+Objectionable content: this household does not accept videos that contain or promote:
+%s.
+List in "objectionable_content" each of these that the title, description, or transcript
+shows is actually in the video, as a short phrase saying what was found. This is a stricter
+test than "flagged_topics": do NOT list a topic that is only mentioned, joked about in
+passing, or discussed for news or education, and do NOT list competitive trash talk, mild
+language, ordinary sports or video-game action, or dramatic clickbait wording. Leave it
+empty when none apply."""
 
 
 def build_system_prompt(sensitive_topics: str | None = None) -> str:
@@ -73,6 +83,7 @@ def build_system_prompt(sensitive_topics: str | None = None) -> str:
     return _SYSTEM_PROMPT_TEMPLATE % (
         " | ".join(f'"{c}"' for c in CATEGORIES),
         topics or "(none configured)",
+        get_settings().trusted_channel_blocks or "(none configured)",
     )
 
 
@@ -92,6 +103,7 @@ def classify_heuristic(metadata: dict[str, Any], transcript_text: str | None) ->
         "summary": "Heuristic classification only; AI screening unavailable.",
         "concerns": ["ai_unavailable"],
         "flagged_topics": [],
+        "objectionable_content": [],
     }
 
 
@@ -112,6 +124,10 @@ def validate_ai_payload(data: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(data.get("flagged_topics", []), list):
         raise ValueError("flagged_topics must be a list")
     data.setdefault("flagged_topics", [])
+    # None means the model never answered this one, which is not the same as
+    # finding nothing: trusted channels rely on it alone.
+    if not isinstance(data.setdefault("objectionable_content", None), list | None):
+        raise ValueError("objectionable_content must be a list")
     data["confidence"] = confidence
     return data
 
@@ -220,9 +236,11 @@ class AIClassifier:
                 "summary": {"type": "string"},
                 "concerns": {"type": "array", "items": {"type": "string"}},
                 "flagged_topics": {"type": "array", "items": {"type": "string"}},
+                "objectionable_content": {"type": "array", "items": {"type": "string"}},
             },
             "required": [
-                "category", "safety_status", "confidence", "summary", "concerns", "flagged_topics"
+                "category", "safety_status", "confidence", "summary", "concerns",
+                "flagged_topics", "objectionable_content",
             ],
             "additionalProperties": False,
         }

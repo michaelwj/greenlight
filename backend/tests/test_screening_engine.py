@@ -134,34 +134,131 @@ async def test_blocked_channel_auto_denies(db_session, monkeypatch) -> None:
     assert result.decision_source == "auto"
 
 
-async def test_trusted_channel_entertainment_charges_budget(db_session, monkeypatch) -> None:
+ENTERTAINMENT = {
+    "category": "entertainment",
+    "safety_status": "safe",
+    "confidence": 0.9,
+    "summary": "Chess match.",
+    "concerns": [],
+    "objectionable_content": [],
+}
+
+
+async def _screen(db_session, monkeypatch, *, trusted: bool, metadata=None, ai=None, url=None):
     child = await make_child(db_session)
-    db_session.add(ChannelRule(channel_id="UC123", channel_name="Math Teacher", status="trusted"))
-    request = make_request(child.id)
+    if trusted:
+        db_session.add(ChannelRule(channel_id="UC123", channel_name="Math Teacher", status="trusted"))
+    await BudgetService(db_session).set_weekly_minutes(child.id, 5)
+    request = make_request(child.id, *([url] if url else []))
     db_session.add(request)
     await db_session.commit()
+    pipeline = make_pipeline(
+        db_session,
+        {**CLEAN_METADATA, **(metadata or {})},
+        "transcript",
+        {**ENTERTAINMENT, **(ai or {})},
+        monkeypatch,
+    )
+    return await pipeline.analyze_request(request)
 
-    ai = {
-        "category": "entertainment",
-        "safety_status": "safe",
-        "confidence": 0.9,
-        "summary": "Cartoon.",
-        "concerns": [],
-    }
-    pipeline = make_pipeline(db_session, CLEAN_METADATA, "transcript", ai, monkeypatch)
-    result = await pipeline.analyze_request(request)
 
+@pytest.mark.parametrize(
+    ("metadata", "ai"),
+    [
+        ({}, {}),  # 10 min of entertainment against a 5 min budget
+        ({"duration": 7200}, {}),
+        ({"duration": 180}, {}),
+        ({"duration": 45, "title": "Best move #shorts", "aspect_ratio": 0.56}, {}),
+        ({"was_live": True}, {}),
+        ({}, {"flagged_topics": ["romantic relationships"]}),
+        ({}, {"safety_status": "needs_review", "confidence": 0.4}),
+        ({}, {"category": "education"}),
+    ],
+    ids=["over-budget", "long", "brief", "short", "was-live", "topic", "borderline", "education"],
+)
+async def test_trusted_channel_is_approved_and_uses_no_budget(
+    db_session, monkeypatch, metadata, ai
+) -> None:
+    result = await _screen(db_session, monkeypatch, trusted=True, metadata=metadata, ai=ai)
     assert result.status == YoutubeStatus.APPROVED.value
-    assert result.allowance_bucket == "entertainment"
-    assert result.minutes_charged == 10
+    assert result.minutes_charged == 0
+    assert result.review_reasons is None
 
-    status = await BudgetService(db_session).status(child.id)
-    assert status.used_minutes == 10
+
+async def test_the_same_videos_are_stopped_without_trust(db_session, monkeypatch) -> None:
+    result = await _screen(db_session, monkeypatch, trusted=False)
+    assert result.status == YoutubeStatus.REJECTED.value
+    assert "fun-video minutes" in result.denial_reason
+
+
+async def test_objectionable_content_blocks_a_trusted_channel(db_session, monkeypatch) -> None:
+    found = {"objectionable_content": ["explicit sexual jokes"]}
+    result = await _screen(db_session, monkeypatch, trusted=True, ai=found)
+    assert result.status == YoutubeStatus.REJECTED.value
+    assert "explicit sexual jokes" in result.ai_concerns
+
+
+@pytest.mark.parametrize(
+    ("metadata", "ai", "reason"),
+    [
+        ({}, {"objectionable_content": ["nudity"], "confidence": 0.5}, "nudity"),
+        ({}, {"safety_status": "unsafe"}, "unsafe"),
+        ({}, {"concerns": ["ai_error:TimeoutException"]}, "hasn't been checked"),
+        ({}, {"objectionable_content": None}, "hasn't been checked"),
+        ({"is_live": True}, {}, "livestream"),
+    ],
+    ids=["unsure", "unexplained-unsafe", "ai-down", "no-answer", "live-now"],
+)
+async def test_trusted_channel_doubts_go_to_a_parent(
+    db_session, monkeypatch, metadata, ai, reason
+) -> None:
+    result = await _screen(db_session, monkeypatch, trusted=True, metadata=metadata, ai=ai)
+    assert result.status == YoutubeStatus.NEEDS_REVIEW.value
+    assert any(reason in r for r in result.review_reasons)
+
+
+async def test_age_restriction_blocks_even_a_trusted_channel(db_session, monkeypatch) -> None:
+    result = await _screen(db_session, monkeypatch, trusted=True, metadata={"age_limit": 18})
+    assert result.status == YoutubeStatus.REJECTED.value
+
+
+async def test_trusted_channel_without_ai_configured_is_approved(db_session, monkeypatch) -> None:
+    from app.youtube.classifier import classify_heuristic
+
+    result = await _screen(
+        db_session, monkeypatch, trusted=True, ai=classify_heuristic(CLEAN_METADATA, None)
+    )
+    assert result.status == YoutubeStatus.APPROVED.value
+
+
+async def test_sibling_copy_from_trusted_channel_ignores_budget(db_session, monkeypatch) -> None:
+    from app.services.sharing import clone_request_for_child
+
+    source = await _screen(db_session, monkeypatch, trusted=True)
+    sibling = await make_child(db_session)
+    await BudgetService(db_session).set_weekly_minutes(sibling.id, 0)
+    shared = await clone_request_for_child(db_session, source, sibling.id)
+    assert shared.status == YoutubeStatus.APPROVED.value
+    assert shared.minutes_charged == 0
+
+
+@pytest.mark.parametrize(("trusted", "minutes"), [(True, 0), (False, 10)])
+async def test_parent_approval_charges_only_untrusted_channels(
+    db_session, monkeypatch, trusted, minutes
+) -> None:
+    from app.api import youtube_requests
+    from app.schemas.youtube_requests import YoutubeDecision
+
+    monkeypatch.setattr(youtube_requests, "enqueue_download", lambda *a, **k: None)
+    request = await _screen(db_session, monkeypatch, trusted=trusted)
+    result = await youtube_requests.approve_youtube_request(
+        request.id, YoutubeDecision(), parent=None, db=db_session
+    )
+    assert result.minutes_charged == minutes
 
 
 async def test_entertainment_over_budget_auto_denies(db_session, monkeypatch) -> None:
     child = await make_child(db_session)
-    db_session.add(ChannelRule(channel_id="UC123", channel_name="Math Teacher", status="trusted"))
     await BudgetService(db_session).set_weekly_minutes(child.id, 5)
     request = make_request(child.id)
     db_session.add(request)
@@ -291,15 +388,12 @@ async def test_restricted_video_failure_gets_availability_message(db_session, mo
     assert "isn't available" in result.denial_reason
 
 
-async def test_flagged_topic_forces_review_even_on_trusted_channel(db_session, monkeypatch) -> None:
+async def test_flagged_topic_forces_review(db_session, monkeypatch) -> None:
     child = await make_child(db_session)
     request = make_request(child.id)
     db_session.add(request)
     await db_session.commit()
 
-    await ChannelRuleService(db_session).upsert(
-        channel_name="Math Teacher", channel_id="UC123", status="trusted"
-    )
     ai = dict(SAFE_EDU, flagged_topics=["romantic relationships"])
     pipeline = make_pipeline(db_session, CLEAN_METADATA, "transcript", ai, monkeypatch)
     result = await pipeline.analyze_request(request)

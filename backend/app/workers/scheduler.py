@@ -23,6 +23,7 @@ from app.services.runtime_settings import apply_overrides
 logger = logging.getLogger(__name__)
 
 TICK_SECONDS = 300
+RETENTION_INTERVAL_HOURS = 1
 
 
 async def _get_last_run(session: AsyncSession, key: str) -> datetime | None:
@@ -70,7 +71,11 @@ async def retention_cleanup_task(session: AsyncSession) -> None:
 
     removed = await RetentionCleanupService(session).run()
     if removed:
-        logger.info("retention cleanup removed %s videos", removed)
+        logger.info("retention cleanup purged %s videos", removed)
+        # Plex only drops deleted files from the library when it rescans.
+        from app.workers.jobs import _refresh_plex_if_configured
+
+        await _refresh_plex_if_configured(get_settings())
 
 
 async def review_reminder_task(session: AsyncSession, now: datetime, hours: int) -> bool:
@@ -137,7 +142,7 @@ async def run_tick(now: datetime | None = None) -> None:
             await poll_subscriptions_task(session)
             await _set_last_run(session, "last_subscription_poll", now)
 
-        if interval_due(await _get_last_run(session, "last_retention_cleanup"), 24, now):
+        if interval_due(await _get_last_run(session, "last_retention_cleanup"), RETENTION_INTERVAL_HOURS, now):
             await retention_cleanup_task(session)
             await _set_last_run(session, "last_retention_cleanup", now)
 

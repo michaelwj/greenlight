@@ -79,3 +79,22 @@ async def test_delete_guards_self_and_last_admin(db_session) -> None:
     await delete_parent(second_admin.id, me=admin, db=db_session)
     assert await db_session.get(ParentUser, second_admin.id) is None
     assert await db_session.get(PushSubscription, "https://p/1") is None
+
+
+async def test_kids_keep_their_order_when_one_is_saved(db_session) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.api.children import list_children, set_retention
+    from app.models.entities import Child
+    from app.schemas.children import RetentionUpdate
+
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    kids = [Child(display_name=n, created_at=start - timedelta(days=i)) for i, n in enumerate("cba")]
+    db_session.add_all(kids)
+    await db_session.commit()
+
+    saved = await set_retention(
+        kids[2].id, RetentionUpdate(video_retention_days=7), _=None, db=db_session
+    )
+    assert saved.video_retention_days == 7
+    assert [kid.display_name for kid in await list_children(db=db_session)] == ["a", "b", "c"]

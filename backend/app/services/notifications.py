@@ -10,9 +10,20 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.models.entities import Child, PushSubscription, YoutubeRequest
+from app.models.entities import Child, ParentUser, PushSubscription, YoutubeRequest
 
 logger = logging.getLogger(__name__)
+
+# What a parent can switch off, as shown in the app. Keys are the `type` in the
+# push payload.
+NOTIFICATION_TYPES: dict[str, str] = {
+    "youtube_request": "A video is waiting for my review",
+    "appeal": "A kid asks for another look at a denied video",
+    "review_reminder": "Reminder that videos are still waiting",
+    "decision": "A video was approved or denied by a parent",
+    "download_available": "A video finished downloading",
+    "weekly_digest": "Weekly digest",
+}
 
 
 class NotificationService:
@@ -66,8 +77,14 @@ class NotificationService:
         if not self.settings.vapid_private_key:
             return
 
-        result = await self.session.execute(select(PushSubscription))
-        subscriptions = result.scalars().all()
+        result = await self.session.execute(
+            select(PushSubscription, ParentUser.muted_notifications).join(
+                ParentUser, ParentUser.id == PushSubscription.parent_user_id
+            )
+        )
+        subscriptions = [
+            subscription for subscription, muted in result.all() if data["type"] not in (muted or [])
+        ]
         if not subscriptions:
             return
 

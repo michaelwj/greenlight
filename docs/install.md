@@ -77,12 +77,22 @@ live in `backend/.env`:
 Policy knobs, all editable under **Settings → Screening policy** (or in
 `backend/.env.example`):
 
-- `SENSITIVE_TOPICS` — plain-language topics that **never** auto-approve, even
-  from trusted channels. Edit it to match your family's rules; the AI reads
-  your list verbatim.
+- `SENSITIVE_TOPICS` — plain-language topics that **never** auto-approve,
+  except from trusted channels. Edit it to match your family's rules; the AI
+  reads your list verbatim.
+- `TRUSTED_CHANNEL_BLOCKS` — the only content that stops a video from a trusted
+  channel, such as sexually explicit material. Everything else from a trusted
+  channel is approved whatever its length or category, Shorts included, and
+  uses no fun minutes. Age-restricted videos stay blocked.
 - `AI_CONFIDENCE_THRESHOLD`, `AUTO_APPROVE_ENTERTAINMENT`,
   `YOUTUBE_MAX_DURATION_SECONDS`, `SHORT_VIDEO_REVIEW_MINUTES`,
   `DAILY_REQUEST_LIMIT`, `DEFAULT_ENTERTAINMENT_WEEKLY_MINUTES`.
+- `VIDEO_RETENTION_DAYS` — purge every video from Plex this many days after
+  download, learning videos included (default 0, never). Parents keep the history
+  and can re-download. `ENTERTAINMENT_RETENTION_DAYS` (default 30) does the
+  same for entertainment only; the shorter window applies.
+  The Kids tab sets the household number and an optional one per kid, which
+  replaces both (0 keeps that kid's videos).
 - `REVIEW_REMINDER_HOURS` — one push when videos have been waiting for review
   this long (default 3; 0 disables).
 
@@ -90,7 +100,8 @@ Policy knobs, all editable under **Settings → Screening policy** (or in
 
 - **Parent app** (`/parent/`): it's an installable PWA. On iPhone: open in
   Safari → Share → *Add to Home Screen*. Then enable push notifications in
-  the app's Settings tab to get review requests as they happen.
+  the app's Settings tab to get review requests as they happen, and switch off
+  the kinds you don't want.
 - **Kid portal** (`/kid/`): add to home screen the same way. Kids pick their
   name, enter the household code once, and paste YouTube links (tap **Share →
   Copy link** on the video).

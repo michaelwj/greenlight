@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app import __version__
@@ -56,10 +56,21 @@ async def root() -> RedirectResponse:
     return RedirectResponse(url="/kid/")
 
 
+class RevalidatedStaticFiles(StaticFiles):
+    """Make browsers check for a newer file on every load (a cheap 304 when
+    nothing changed). Without this they guess a lifetime from the file's age
+    and can keep running an old app for days after an upgrade."""
+
+    def file_response(self, *args, **kwargs) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def _mount_static(route: str, directory: str, name: str) -> None:
     path = Path(directory)
     if path.is_dir():
-        app.mount(route, StaticFiles(directory=str(path), html=True), name=name)
+        app.mount(route, RevalidatedStaticFiles(directory=str(path), html=True), name=name)
 
 
 _mount_static("/kid", settings.kid_web_dir, "kid-web")

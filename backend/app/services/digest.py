@@ -81,7 +81,7 @@ class WeeklyDigestService:
         auto_approved = sum(
             1
             for item in requests
-            if item.decision_source == "auto" and item.status in {"approved", "downloading", "available"}
+            if item.decision_source == "auto" and item.status in {"approved", "downloading", "available", "expired"}
         )
         needs_review_now = by_status.get("needs_review", 0)
         summary_line = (

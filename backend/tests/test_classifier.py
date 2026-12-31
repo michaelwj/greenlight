@@ -48,6 +48,28 @@ def test_validate_ai_payload_rejects_invalid(mutation: dict) -> None:
         validate_ai_payload(data)
 
 
+def test_missing_objectionable_content_is_not_treated_as_clean() -> None:
+    payload = {
+        "category": "education",
+        "safety_status": "safe",
+        "confidence": 0.9,
+        "summary": "x",
+        "concerns": [],
+    }
+    assert validate_ai_payload(dict(payload))["objectionable_content"] is None
+    assert validate_ai_payload(dict(payload, objectionable_content=[]))["objectionable_content"] == []
+    with pytest.raises(ValueError):
+        validate_ai_payload(dict(payload, objectionable_content="nudity"))
+
+
+def test_prompt_carries_the_trusted_channel_list(monkeypatch) -> None:
+    from app.core.config import get_settings
+    from app.youtube.classifier import build_system_prompt
+
+    monkeypatch.setattr(get_settings(), "trusted_channel_blocks", "clowns, 100% scary masks")
+    assert "clowns, 100% scary masks" in build_system_prompt()
+
+
 def test_validate_ai_payload_rejects_missing_fields() -> None:
     with pytest.raises(ValueError):
         validate_ai_payload({"category": "education"})
