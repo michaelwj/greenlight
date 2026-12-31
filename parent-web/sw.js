@@ -2,14 +2,14 @@
 // shell. Static files are served network-first so a deploy shows up on the
 // next open, with the cached copy as the fallback when the server is
 // unreachable (phone off the home network). API calls are never cached.
-const SHELL_CACHE = "greenlight-parent-shell-v1";
-const SHELL = ["./", "./index.html", "./app.js", "./styles.css", "./manifest.webmanifest", "./icons/icon-192.png"];
+const SHELL_CACHE = "greenlight-parent-shell-v2";
+const SHELL = ["./", "./index.html", "./app.js?v=2", "./styles.css?v=2", "./manifest.webmanifest", "./icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(SHELL_CACHE)
-      .then((cache) => cache.addAll(SHELL))
+      .then((cache) => cache.addAll(SHELL.map((url) => new Request(url, { cache: "reload" }))))
       .catch(() => {})
       .then(() => self.skipWaiting())
   );
